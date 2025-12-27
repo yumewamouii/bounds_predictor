@@ -74,13 +74,13 @@ def train(args: argparse.Namespace) -> None:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Train bbox regressor on synthetic shapes.")
+    parser = argparse.ArgumentParser()
     parser.add_argument("--dataset-path", type=Path, default=Path("datasets/generated"))
     parser.add_argument("--epochs", type=int, default=30)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--lr", type=float, default=1e-3)
-    parser.add_argument("--image-size", type=int, default=128, help="Input resolution used during dataset generation.")
-    parser.add_argument("--checkpoint-path", type=Path, default=Path("artifacts/bbox_regressor.pth"))
+    parser.add_argument("--image-size", type=int, default=128)
+    parser.add_argument("--checkpoint-path", type=Path, default=Path("artifacts/best.pth"))
     return parser.parse_args()
 
 
