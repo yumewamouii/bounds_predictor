@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 import torch
 
-from src.models.yolo import TinyYolo
+from src.models.bboxnn import BBoxNN
 
 
 @dataclass
@@ -15,11 +15,10 @@ class Prediction:
     y_center: float
     width: float
     height: float
-    score: float
 
 
 class DrawingApp:
-    def __init__(self, checkpoint: Path, grid_size: int, image_size: int, canvas: int, brush: int, device: torch.device):
+    def __init__(self, checkpoint: Path, image_size: int, canvas: int, brush: int, device: torch.device):
         self.canvas_size = canvas
         self.image_size = image_size
         self.brush = brush
@@ -28,7 +27,7 @@ class DrawingApp:
         self.device = device
 
         checkpoint_data = torch.load(checkpoint, map_location=device)
-        self.model = TinyYolo(grid_size=grid_size).to(device)
+        self.model = BBoxNN(input_size=image_size).to(device)
         self.model.load_state_dict(checkpoint_data["model_state"])
         self.model.eval()
 
@@ -50,20 +49,10 @@ class DrawingApp:
         return tensor.to(self.device)
 
     def _decode(self, output: torch.Tensor) -> Optional[Prediction]:
-        grid = output.shape[1]
-        pred = output[0]
-        obj = torch.sigmoid(pred[..., 4])
-        score, idx = torch.max(obj.view(-1), dim=0)
-        if score.item() < 0.15:
+        if self.canvas.mean() < 1:
             return None
-        cell_y = (idx // grid).item()
-        cell_x = (idx % grid).item()
-        cell = pred[cell_y, cell_x]
-        x = (cell_x + torch.sigmoid(cell[0]).item()) / grid
-        y = (cell_y + torch.sigmoid(cell[1]).item()) / grid
-        w = torch.sigmoid(cell[2]).item()
-        h = torch.sigmoid(cell[3]).item()
-        return Prediction(x, y, w, h, score.item())
+        x, y, w, h = output[0].tolist()
+        return Prediction(x, y, w, h)
 
     def _draw_prediction(self, frame: np.ndarray, pred: Prediction) -> None:
         cx = pred.x_center * self.canvas_size
@@ -75,7 +64,6 @@ class DrawingApp:
         x2 = int(min(self.canvas_size - 1, cx + half_w))
         y2 = int(min(self.canvas_size - 1, cy + half_h))
         cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 2)
-        cv2.putText(frame, f"{pred.score:.2f}", (x1, max(20, y1 - 10)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
 
     def loop(self) -> None:
         while True:
@@ -96,8 +84,7 @@ class DrawingApp:
 
 if __name__ == "__main__":
     app = DrawingApp(
-        checkpoint=Path("artifacts/tiny_yolo_shapes.pth"),
-        grid_size=7,
+        checkpoint=Path("artifacts/best.pth"),
         image_size=128,
         canvas=512,
         brush=8,
